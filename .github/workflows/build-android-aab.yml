@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-      - release/titanes-torneos-1-0-5
+      - release/titanes-torneos-1-0-6
     paths:
       - '.play-build-trigger'
 
@@ -80,8 +80,8 @@ jobs:
 
           p = Path('android/app/build.gradle')
           s = p.read_text()
-          s = s.replace('versionCode 1', 'versionCode 6')
-          s = s.replace('versionName "1.0"', 'versionName "1.0.5"')
+          s = s.replace('versionCode 1', 'versionCode 7')
+          s = s.replace('versionName "1.0"', 'versionName "1.0.6"')
           p.write_text(s)
           PY
 
@@ -127,12 +127,12 @@ jobs:
           test -f "$AAB"
           jarsigner -verify "$AAB"
           mkdir -p release
-          cp "$AAB" "release/Titanes-Domino-Alpha-1.0.4.aab"
+          cp "$AAB" "release/Titanes-Domino-Oficial-1.0.6.aab"
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Titanes-Domino-Alpha-AAB-API36-v1.0.4
-          path: release/Titanes-Domino-Alpha-1.0.4.aab
+          name: Titanes-Domino-Oficial-AAB-API36-v1.0.6
+          path: release/Titanes-Domino-Oficial-1.0.6.aab
           if-no-files-found: error
           retention-days: 30

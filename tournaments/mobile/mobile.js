@@ -13,7 +13,7 @@ const remote=window.TitanesRemoteTournamentSync.create({
  getAccessToken:()=>window.TitanesTournamentAuth.getAccessToken(),
  onStatus:(status,detail)=>{const box=el('remote-status');if(!box)return;box.textContent=status==='updated'?'✅ En TV · revisión '+detail:'⚠ Sin sincronizar · '+detail;}
 });
-const DEFAULT_STATE={name:'Torneo comunitario Los Titanes de Los Guandules',date:'2026-12-13',capacity:32,tables:8,rules:'Mejor de tres partidas a 200 puntos',players:[],pairs:[],matches:[],completedMatches:[],leaderboard:[],events:{},notifications:[],round:1,phase:'registration',champion:null,remoteTournamentId:null,remoteRevision:0};
+const DEFAULT_STATE={name:'Torneo comunitario Los Titanes de Los Guandules',date:'2026-12-13',capacity:32,clubRosterLoaded:false,withdrawnClubIds:[],tables:8,rules:'Mejor de tres partidas a 200 puntos',players:[],pairs:[],matches:[],completedMatches:[],leaderboard:[],events:{},notifications:[],round:1,phase:'registration',champion:null,remoteTournamentId:null,remoteRevision:0};
 const tournamentId=new URLSearchParams(location.search).get('torneo')||'comunitario-2026';
 const tournamentKey=id=>STORAGE_KEY+':'+id;
 const state=(()=>{try{const saved=JSON.parse(localStorage.getItem(tournamentKey(tournamentId))||'null');if(saved&&Array.isArray(saved.players)&&Array.isArray(saved.pairs)&&Array.isArray(saved.matches)&&saved.events&&typeof saved.events==='object')return {...DEFAULT_STATE,...saved};}catch(_){}return tournamentId==='comunitario-2026'?{...DEFAULT_STATE}:{...DEFAULT_STATE,name:'Nuevo torneo',date:new Date().toLocaleDateString('en-CA',{timeZone:'America/Santo_Domingo'})};})();
@@ -142,6 +142,13 @@ function show(){
  el('config-tables').disabled=state.matches.length>0;
  el('config-capacity').disabled=state.pairs.length>0;
  el('count').textContent=state.players.length+'/'+state.capacity+' inscritos · '+state.players.filter(player=>player.confirmed).length+' validados';
+ const overflow=availableClubMembers().length;
+ el('club-roster-status').textContent=overflow&&!state.pairs.length
+  ? overflow+' miembros activos no caben en el cupo. Los cupos disponibles se asignaron por orden del listado. Amplía el cupo para incluirlos.'
+  : 'Los miembros activos se cargan automáticamente.';
+ el('guest-panel').hidden=state.pairs.length>0;
+ el('register').querySelector('button').disabled=state.players.length>=state.capacity;
+ el('guest-status').textContent=state.players.length>=state.capacity?'Cupo lleno. Amplía el cupo o retira a un participante para agregar invitados.':'';
  el('draw').disabled=state.players.length!==state.capacity||!state.players.every(player=>player.confirmed)||state.pairs.length>0;
  el('draw-matches').disabled=state.pairs.length!==state.capacity/2||state.matches.length>0;
  el('individual-rank').replaceChildren(...state.leaderboard.map(row=>element('li',row.name+' · Average '+row.average.toFixed(2)+'% · '+row.gamesWon+'/'+row.gamesPlayed+' partidas · '+row.lizaWins+' lizas propinadas · '+row.lizaLosses+' recibidas')));
@@ -155,7 +162,11 @@ function show(){
   verify.addEventListener('click',()=>{p.confirmed=!p.confirmed;show();});
   const remove=element('button','Retirar');
   remove.type='button';
-  remove.addEventListener('click',()=>{state.players=state.players.filter(player=>player.id!==p.id);show();});
+  remove.addEventListener('click',()=>{
+   if(directory.some(member=>member.id===p.id))state.withdrawnClubIds.push(p.id);
+   state.players=state.players.filter(player=>player.id!==p.id);
+   show();
+  });
   li.append(verify,remove);
  }else if(p.confirmed)li.append(element('small','Validado'));
  return li;}));
@@ -271,12 +282,20 @@ async function compressPhoto(file){
 }
 el('register').addEventListener('submit',async event=>{
  event.preventDefault();if(saveFailed||state.pairs.length||state.players.length>=state.capacity){notify('Inscripciones cerradas.');return;}
- const option=el('members').selectedOptions[0];
- const memberId=option?.value;
- if(!memberId&&el('member-search').value.trim()){notify('Selecciona un miembro de los resultados.');return;}
- const name=memberId?option.dataset.playerName:el('name').value.trim();if(name.length<2)return;
- if(state.players.some(p=>memberId?p.id===memberId:normalizeMemberName(p.name)===normalizeMemberName(name))){notify('Ese nombre ya está inscrito.');return;}
- try{const photo=await compressPhoto(el('photo').files[0]);if(state.players.length>=state.capacity||state.pairs.length||state.players.some(p=>memberId?p.id===memberId:normalizeMemberName(p.name)===normalizeMemberName(name)))return;state.players.push({id:memberId||crypto.randomUUID(),name,photo,confirmed:false});el('members').value='';el('member-search').value='';updateMemberOptions();el('name').value='';el('photo').value='';notify('Jugador agregado.');show();}catch(error){notify(error.message);}
+ const name=el('name').value.trim();
+ if(name.length<2)return;
+ const duplicate=()=>state.players.some(player=>normalizeMemberName(player.name)===normalizeMemberName(name));
+ if(duplicate()){notify('Ese nombre ya está inscrito.');return;}
+ try{
+  const photo=await compressPhoto(el('photo').files[0]);
+  if(saveFailed||state.players.length>=state.capacity||state.pairs.length||duplicate())return;
+  state.players.push({id:crypto.randomUUID(),name,photo,confirmed:false});
+  el('name').value='';
+  el('photo').value='';
+  notify('Invitado agregado.');
+  show();
+ }catch(error){notify(error.message);}
+
 });
 function animateDraw(button, run){
  button.disabled=true;
@@ -307,7 +326,9 @@ el('configuration').addEventListener('submit',event=>{
    notify('Elige un número par entre 8 y 64 que cubra los inscritos.');
    return;
   }
+  const increased=capacity>state.capacity;
   state.capacity=capacity;
+  if(increased)loadClubRoster();
  }
  state.name=el('config-name').value.trim();
  state.date=el('config-date').value;
@@ -320,31 +341,20 @@ el('tournament-list').addEventListener('change',event=>{location.href=tournament
 el('new-tournament').addEventListener('click',()=>{location.href=tournamentUrl(crypto.randomUUID());});
 let directory=[];
 const normalizeMemberName=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').trim();
-function updateMemberOptions(){
- const select=el('members');
- const terms=normalizeMemberName(el('member-search').value).split(/\s+/).filter(Boolean);
- const matches=directory.filter(member=>{
-  const lookup=normalizeMemberName([member.full_name,member.nickname,member.login_username].filter(Boolean).join(' '));
-  return terms.every(term=>lookup.includes(term));
- });
- const previous=select.value;
- select.replaceChildren(element('option',terms.length?'Selecciona un miembro':'Registrar invitado'));
- select.options[0].value='';
- for(const member of matches){
-  const name=member.full_name||member.nickname||'Jugador';
-  const label=member.nickname&&member.nickname!==name?name+' · '+member.nickname:name;
-  const option=element('option',label);
-  option.value=member.id;
-  option.dataset.playerName=name;
-  select.append(option);
- }
- if(matches.some(member=>member.id===previous))select.value=previous;
- else if(terms.length&&matches.length===1)select.value=matches[0].id;
- el('name').required=!select.value&&!terms.length;
- el('member-search-status').textContent=terms.length?(matches.length?matches.length+' coincidencias':'Sin coincidencias'):'';
+function availableClubMembers(){
+ const enrolled=new Set(state.players.map(player=>player.id));
+ const withdrawn=new Set(state.withdrawnClubIds);
+ return directory.filter(member=>!enrolled.has(member.id)&&!withdrawn.has(member.id));
 }
-el('member-search').addEventListener('input',updateMemberOptions);
-el('members').addEventListener('change',()=>{el('name').required=!el('members').value&&!el('member-search').value.trim();});
+function loadClubRoster(){
+ if(state.pairs.length||state.matches.length)return;
+ const slots=Math.max(0,state.capacity-state.players.length);
+ for(const member of availableClubMembers().slice(0,slots)){
+  const name=member.full_name?.trim()||member.nickname?.trim()||member.login_username?.trim()||'Miembro del club';
+  state.players.push({id:member.id,name,photo:'',confirmed:false});
+ }
+ state.clubRosterLoaded=true;
+}
 let actor, role;
 window.loadTitanesTournament = async function (auth, signal) {
   const session=await auth.organizer();
@@ -355,11 +365,16 @@ window.loadTitanesTournament = async function (auth, signal) {
    Object.assign(state,saved.state);revision=saved.revision;
    el('save-status').textContent='Guardado en Titanes · revisión '+revision;
   }
-  for(const key of ['name','date','capacity','tables','rules'])el('config-'+key).value=state[key];
   actor=session.id;
   role=session.role;
   directory=session.members;
-  updateMemberOptions();
+  if(!state.clubRosterLoaded){
+   if(!saved&&!state.players.length){
+    state.capacity=Math.min(64,Math.max(8,2*Math.ceil(directory.length/2)));
+   }
+   loadClubRoster();
+  }
+  for(const key of ['name','date','capacity','tables','rules'])el('config-'+key).value=state[key];
   el('manager').hidden=false;
   el('access').hidden=true;
   show();
