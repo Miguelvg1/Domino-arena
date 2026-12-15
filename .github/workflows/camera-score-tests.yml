@@ -13,4 +13,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test scripts/camera-pip-detector.test.mjs
+      - run: node --test scripts/camera-pip-detector.test.mjs scripts/camera-tile-reader.test.mjs
