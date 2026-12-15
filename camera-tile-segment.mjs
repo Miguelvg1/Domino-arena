@@ -1,0 +1,16 @@
+// Experimental segmentation: light tiles on a dark matte background.
+export function segmentTiles(rgba,w,h){
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<100||h<100||w*h>2000000||rgba.length!==w*h*4)throw Error('Imagen inválida');
+ const n=w*h,seen=new Uint8Array(n),q=new Int32Array(n),regions=[];let rejected=0;
+ const light=i=>{const k=i*4;return rgba[k]*.299+rgba[k+1]*.587+rgba[k+2]*.114>170};
+ for(let i=0;i<n;i++){if(seen[i]||!light(i))continue;let head=0,tail=1,sx=0,sy=0,sxx=0,syy=0,sxy=0;seen[i]=1;q[0]=i;
+ while(head<tail){const p=q[head++],x=p%w,y=Math.floor(p/w);sx+=x;sy+=y;sxx+=x*x;syy+=y*y;sxy+=x*y;for(const v of [x?p-1:-1,x<w-1?p+1:-1,y?p-w:-1,y<h-1?p+w:-1])if(v>=0&&!seen[v]&&light(v)){seen[v]=1;q[tail++]=v;}}
+ if(tail<Math.max(300,n*.001))continue;
+ const x=sx/tail,y=sy/tail,angle=.5*Math.atan2(2*(sxy/tail-x*y),sxx/tail-x*x-(syy/tail-y*y)),c=Math.cos(angle),s=Math.sin(angle);let lo=Infinity,hi=-Infinity,lv=Infinity,hv=-Infinity,edge=false;
+ for(let j=0;j<tail;j++){const p=q[j],px=p%w,py=Math.floor(p/w),dx=px-x,dy=py-y,u=dx*c+dy*s,v=-dx*s+dy*c;lo=Math.min(lo,u);hi=Math.max(hi,u);lv=Math.min(lv,v);hv=Math.max(hv,v);if(px<2||py<2||px>=w-2||py>=h-2)edge=true;}
+ const length=hi-lo+1,width=hv-lv+1,fill=tail/(length*width);
+ if(edge||length/width<1.6||length/width>2.5||fill<.65||width<20){rejected++;continue;}
+ const u=(lo+hi)/2,v=(lv+hv)/2;regions.push({x:x+u*c-v*s,y:y+u*s+v*c,length,width,angle});
+ }
+ return {regions,rejected,requiresReview:true};
+}
