@@ -14,3 +14,12 @@ jobs:
         with:
           node-version: '22'
       - run: node --test scripts/camera-pip-detector.test.mjs scripts/camera-tile-reader.test.mjs scripts/camera-score-engine.test.mjs
+      - name: Package standalone camera lab
+        run: |
+          mkdir -p camera-lab
+          cp camera-score-lab.html camera-*.mjs camera-lab/
+          cp camera-score-lab.html camera-lab/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titanes-camera-lab
+          path: camera-lab/
