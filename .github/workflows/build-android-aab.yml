@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-      - release/titanes-torneos-1-0-6
+      - feature/camera-score-1-0-7
     paths:
       - '.play-build-trigger'
 
@@ -80,10 +80,15 @@ jobs:
 
           p = Path('android/app/build.gradle')
           s = p.read_text()
-          s = s.replace('versionCode 1', 'versionCode 7')
-          s = s.replace('versionName "1.0"', 'versionName "1.0.6"')
+          s = s.replace('versionCode 1', 'versionCode 8')
+          s = s.replace('versionName "1.0"', 'versionName "1.0.7"')
           p.write_text(s)
           PY
+
+      - name: Verify camera assets and regression tests
+        run: |
+          test -f www/camera-score-engine.mjs
+          node --test scripts/camera-pip-detector.test.mjs scripts/camera-tile-reader.test.mjs scripts/camera-score-engine.test.mjs
 
       - name: Restore permanent upload key
         shell: bash
@@ -127,12 +132,12 @@ jobs:
           test -f "$AAB"
           jarsigner -verify "$AAB"
           mkdir -p release
-          cp "$AAB" "release/Titanes-Domino-Oficial-1.0.6.aab"
+          cp "$AAB" "release/Titanes-Domino-Oficial-1.0.7.aab"
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Titanes-Domino-Oficial-AAB-API36-v1.0.6
-          path: release/Titanes-Domino-Oficial-1.0.6.aab
+          name: Titanes-Domino-Oficial-AAB-API36-v1.0.7
+          path: release/Titanes-Domino-Oficial-1.0.7.aab
           if-no-files-found: error
           retention-days: 30
