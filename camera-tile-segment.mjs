@@ -1,8 +1,8 @@
 // Experimental segmentation: light tiles on a dark matte background.
-export function segmentTiles(rgba,w,h){
+function segment(rgba,w,h,mode){
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<100||h<100||w*h>2000000||rgba.length!==w*h*4)throw Error('Imagen inválida');
  const n=w*h,seen=new Uint8Array(n),q=new Int32Array(n),regions=[];let rejected=0;
- const light=i=>{const k=i*4;return rgba[k]*.299+rgba[k+1]*.587+rgba[k+2]*.114>170};
+ const light=i=>{const k=i*4;const r=rgba[k],g=rgba[k+1],b=rgba[k+2];return mode==='cream'?r>145&&g>145&&r-b>9&&g-b>7:r*.299+g*.587+b*.114>170};
  for(let i=0;i<n;i++){if(seen[i]||!light(i))continue;let head=0,tail=1,sx=0,sy=0,sxx=0,syy=0,sxy=0;seen[i]=1;q[0]=i;
  while(head<tail){const p=q[head++],x=p%w,y=Math.floor(p/w);sx+=x;sy+=y;sxx+=x*x;syy+=y*y;sxy+=x*y;for(const v of [x?p-1:-1,x<w-1?p+1:-1,y?p-w:-1,y<h-1?p+w:-1])if(v>=0&&!seen[v]&&light(v)){seen[v]=1;q[tail++]=v;}}
  if(tail<Math.max(300,n*.001))continue;
@@ -14,3 +14,5 @@ export function segmentTiles(rgba,w,h){
  }
  return {regions,rejected,requiresReview:true};
 }
+
+export function segmentTiles(rgba,w,h){const primary=segment(rgba,w,h,'light');if(primary.regions.length&&!primary.rejected)return primary;const alternate=segment(rgba,w,h,'cream');if(alternate.regions.length&&!alternate.rejected)return alternate;return primary;}
