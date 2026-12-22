@@ -80,8 +80,8 @@ jobs:
 
           p = Path('android/app/build.gradle')
           s = p.read_text()
-          s = s.replace('versionCode 1', 'versionCode 8')
-          s = s.replace('versionName "1.0"', 'versionName "1.0.7"')
+          s = s.replace('versionCode 1', 'versionCode 9')
+          s = s.replace('versionName "1.0"', 'versionName "1.0.8"')
           p.write_text(s)
           PY
 
@@ -132,12 +132,12 @@ jobs:
           test -f "$AAB"
           jarsigner -verify "$AAB"
           mkdir -p release
-          cp "$AAB" "release/Titanes-Domino-Oficial-1.0.7.aab"
+          cp "$AAB" "release/Titanes-Domino-Oficial-1.0.8.aab"
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Titanes-Domino-Oficial-AAB-API36-v1.0.7
-          path: release/Titanes-Domino-Oficial-1.0.7.aab
+          name: Titanes-Domino-Oficial-AAB-API36-v1.0.8
+          path: release/Titanes-Domino-Oficial-1.0.8.aab
           if-no-files-found: error
           retention-days: 30
