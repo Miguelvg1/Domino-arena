@@ -2,7 +2,7 @@ import {segmentTiles} from './camera-tile-segment.mjs';
 import {detectPips} from './camera-pip-detector.mjs';
 import {readTileRegions} from './camera-tile-reader.mjs';
 export function analyzeDominoPhoto(rgba,w,h){
- const {regions,rejected}=segmentTiles(rgba,w,h);
+ const {regions,rejected,clipped=0}=segmentTiles(rgba,w,h);
  if(!regions.length||rejected)return {valid:false,reason:'Separa las fichas y repite la foto',regions,requiresReview:true};
  // Mask the dark background before pip detection, retaining only tile interiors.
  const image=new Uint8ClampedArray(rgba.length).fill(255);
@@ -14,5 +14,6 @@ export function analyzeDominoPhoto(rgba,w,h){
  const detected=detectPips(image,w,h);
  if(detected.uncertain)return {valid:false,reason:'Puntos dudosos: repite la foto',regions,pips:detected.pips,requiresReview:true};
  const reading=readTileRegions(regions,detected.pips);
- return {...reading,regions,pips:detected.pips,requiresReview:true,experimental:true};
+ return {...reading,regions,clippedTiles:clipped,pips:detected.pips,requiresReview:true,experimental:true};
 }
+
