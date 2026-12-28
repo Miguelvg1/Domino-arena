@@ -1,3 +1,26 @@
+
+// Split end-to-end components only when an actual dark seam is visible.
+// Never infer a split solely from the aspect ratio.
+function splitJoined(rgba,w,h,x,y,c,s,lo,hi,lv,hv,fill){
+ const length=hi-lo+1,width=hv-lv+1,count=Math.round(length/(2*width));
+ if(count<2||count>4||width<20||fill<.65||length/count/width<1.75||length/count/width>2.25)return null;
+ const lum=(u,v)=>{const px=Math.round(x+u*c-v*s),py=Math.round(y+u*s+v*c);if(px<0||py<0||px>=w||py>=h)return null;const k=(py*w+px)*4;return .299*rgba[k]+.587*rgba[k+1]+.114*rgba[k+2];};
+ const cuts=[lo];
+ for(let j=1;j<count;j++){
+  const expected=lo+j*length/count;let best=null,bestScore=0;
+  for(let u=Math.round(expected-width*.12);u<=expected+width*.12;u++){
+   let hits=0,total=0;for(let v=lv+width*.12;v<hv-width*.12;v+=2){
+    const a=lum(u,v),b=lum(u-width*.09,v),d=lum(u+width*.09,v);
+    if(a===null||b===null||d===null)continue;total++;if(Math.min(b,d)-a>=22)hits++;
+   }
+   if(total&&hits/total>bestScore){bestScore=hits/total;best=u;}
+  }
+  if(best===null||bestScore<.72)return null;cuts.push(best);
+ }
+ cuts.push(hi+1);const regions=[],v=(lv+hv)/2;
+ for(let j=0;j<count;j++){const len=cuts[j+1]-cuts[j];if(len/width<1.6||len/width>2.5)return null;const u=(cuts[j]+cuts[j+1]-1)/2;regions.push({x:x+u*c-v*s,y:y+u*s+v*c,length:len,width,angle:Math.atan2(s,c)});}
+ return regions;
+}
 // Experimental segmentation: light tiles on a dark matte background.
 function segment(rgba,w,h,mode){
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<100||h<100||w*h>2000000||rgba.length!==w*h*4)throw Error('Imagen inválida');
@@ -9,6 +32,7 @@ function segment(rgba,w,h,mode){
  const x=sx/tail,y=sy/tail,angle=.5*Math.atan2(2*(sxy/tail-x*y),sxx/tail-x*x-(syy/tail-y*y)),c=Math.cos(angle),s=Math.sin(angle);let lo=Infinity,hi=-Infinity,lv=Infinity,hv=-Infinity,edge=false;
  for(let j=0;j<tail;j++){const p=q[j],px=p%w,py=Math.floor(p/w),dx=px-x,dy=py-y,u=dx*c+dy*s,v=-dx*s+dy*c;lo=Math.min(lo,u);hi=Math.max(hi,u);lv=Math.min(lv,v);hv=Math.max(hv,v);if(px<2||py<2||px>=w-2||py>=h-2)edge=true;}
  const length=hi-lo+1,width=hv-lv+1,fill=tail/(length*width);
+ if(!edge&&length/width>2.5){const split=splitJoined(rgba,w,h,x,y,c,s,lo,hi,lv,hv,fill);if(split){regions.push(...split);continue;}}
  if(edge||length/width<1.6||length/width>2.5||fill<.65||width<20){rejected++;continue;}
  const u=(lo+hi)/2,v=(lv+hv)/2;regions.push({x:x+u*c-v*s,y:y+u*s+v*c,length,width,angle});
  }
@@ -34,7 +58,8 @@ function creamRegions(rgba,w,h,radius,lowContrast=false){
   for(let j=0;j<tail;j++){const p=q[j],px=p%w,py=Math.floor(p/w),dx=px-x,dy=py-y,u=dx*c+dy*s,v=-dx*s+dy*c;lo=Math.min(lo,u);hi=Math.max(hi,u);lv=Math.min(lv,v);hv=Math.max(hv,v);if(px<2||py<2||px>=w-2||py>=h-2)edge=true;}
   const length=hi-lo+1,width=hv-lv+1,fill=tail/(length*width);
   if(edge){clipped++;continue;}
-  if(length/width<1.55||length/width>2.55||fill<.56||width<20||rawCount/tail<.53){rejected++;continue;}
+  if(length/width>2.5&&rawCount/tail>=.53){const split=splitJoined(rgba,w,h,x,y,c,s,lo,hi,lv,hv,fill);if(split){regions.push(...split);continue;}}
+  if(length/width<1.6||length/width>2.5||fill<.56||width<20||rawCount/tail<.53){rejected++;continue;}
   const u=(lo+hi)/2,v=(lv+hv)/2;regions.push({x:x+u*c-v*s,y:y+u*s+v*c,length,width,angle});
  }
  return {regions,rejected,clipped,requiresReview:true};
